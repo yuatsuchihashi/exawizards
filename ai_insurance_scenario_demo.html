@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Trust Underwriting | 事故対応シナリオデモ</title>
+<style>
+  :root {
+    --ink: #1a2332;
+    --paper: #f7f6f2;
+    --card: #ffffff;
+    --indigo: #2b3a67;
+    --teal: #0f6e56;
+    --teal-bg: #e1f5ee;
+    --amber: #ba7517;
+    --amber-bg: #faeeda;
+    --red: #a32d2d;
+    --red-bg: #fcebeb;
+    --line: #d9d6cd;
+    --muted: #6b6f76;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.75;
+  }
+  header {
+    border-bottom: 2px solid var(--indigo);
+    padding: 18px 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    background: var(--card);
+  }
+  header h1 { font-size: 17px; font-weight: 600; letter-spacing: 0.05em; }
+  header h1 span { color: var(--teal); }
+  header .tag { font-size: 12px; color: var(--muted); }
+
+  .progress {
+    max-width: 880px;
+    margin: 28px auto 0;
+    padding: 0 24px;
+    display: flex;
+    gap: 6px;
+  }
+  .progress .seg {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line);
+    transition: background 0.3s;
+  }
+  .progress .seg.done { background: var(--indigo); }
+  .progress .seg.bad { background: var(--red); }
+  .progress .seg.good { background: var(--teal); }
+
+  main { max-width: 880px; margin: 20px auto 40px; padding: 0 24px; }
+  .stage {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 32px;
+    min-height: 420px;
+    display: none;
+  }
+  .stage.active { display: block; animation: fadein 0.35s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .step-label {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--indigo);
+    border: 1px solid var(--indigo);
+    border-radius: 999px;
+    padding: 3px 14px;
+    margin-bottom: 14px;
+  }
+  .stage h2 { font-size: 21px; font-weight: 700; margin-bottom: 18px; }
+  .stage p.lead { font-size: 14px; color: var(--muted); margin-bottom: 22px; }
+
+  /* チャット画面風 */
+  .chatbox {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    background: #fbfaf7;
+    margin-bottom: 20px;
+  }
+  .msg { display: flex; gap: 12px; margin-bottom: 16px; }
+  .msg .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex-shrink: 0; color: #fff;
+  }
+  .msg.human .avatar { background: var(--indigo); }
+  .msg.ai .avatar { background: var(--teal); }
+  .msg .bubble {
+    background: #fff; border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px 16px; font-size: 14px; max-width: 560px;
+  }
+  .msg .bubble .who { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .highlight-error { background: var(--red-bg); border-color: var(--red); }
+  .highlight-error .err { color: var(--red); font-weight: 700; }
+
+  .badge-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 5px 14px; border-radius: 999px;
+  }
+  .pill.ok { background: var(--teal-bg); color: var(--teal); }
+  .pill.warn { background: var(--amber-bg); color: var(--amber); }
+  .pill.bad { background: var(--red-bg); color: var(--red); }
+  .pill.neutral { background: #eef0f4; color: var(--indigo); }
+
+  /* ログ検証 */
+  .logbox {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    background: #1e2535;
+    color: #c9d4e3;
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 18px;
+    line-height: 1.9;
+  }
+  .logbox .ok { color: #5dcaa5; }
+  .logbox .flag { color: #f0997b; }
+  .check-list { list-style: none; margin-bottom: 18px; }
+  .check-list li {
+    font-size: 14px; padding: 10px 14px; margin-bottom: 8px;
+    border-radius: 8px; background: var(--teal-bg); color: var(--teal);
+    font-weight: 600; opacity: 0; transform: translateX(-8px);
+    transition: all 0.4s ease;
+  }
+  .check-list li.show { opacity: 1; transform: none; }
+
+  /* 支払い */
+  .payout {
+    text-align: center; padding: 24px;
+    border: 1px solid var(--teal); border-radius: 12px; background: var(--teal-bg);
+    margin-bottom: 20px;
+  }
+  .payout .amount { font-size: 44px; font-weight: 800; color: var(--teal); }
+  .payout .lbl { font-size: 13px; color: var(--teal); font-weight: 600; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .compare .col { border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .compare .col h3 { font-size: 13px; margin-bottom: 8px; }
+  .compare .col.no { background: var(--red-bg); }
+  .compare .col.yes { background: var(--teal-bg); }
+  .compare .col .big { font-size: 20px; font-weight: 700; }
+  .compare .col.no .big { color: var(--red); }
+  .compare .col.yes .big { color: var(--teal); }
+  .compare .col ul { font-size: 12.5px; padding-left: 18px; color: var(--ink); }
+
+  .nav { display: flex; justify-content: space-between; margin-top: 24px; }
+  .nav button {
+    padding: 12px 28px; border-radius: 8px; font-size: 14px; font-weight: 600;
+    cursor: pointer; font-family: inherit; border: 1px solid var(--line); background: #fff;
+  }
+  .nav button.primary { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+  .nav button.primary:hover { background: #1f2c52; }
+  .nav button:disabled { opacity: 0.3; cursor: default; }
+
+  .note { font-size: 12px; color: var(--muted); margin-top: 14px; }
+  footer { text-align: center; font-size: 11px; color: var(--muted); padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Trust <span>Underwriting</span></h1>
+  <div class="tag">AI事故 発生から支払いまで | シナリオデモ</div>
+</header>
+
+<div class="progress" id="progress">
+  <div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div>
+</div>
+
+<main>
+
+  <!-- STEP 1 -->
+  <section class="stage active" id="s1">
+    <div class="step-label">STEP 1 / 5 ・ 平常時</div>
+    <h2>社員Aは、認証済みのAIで業務をしています</h2>
+    <div class="badge-row">
+      <span class="pill ok">認証適合 ✓</span>
+      <span class="pill ok">最新モデル使用</span>
+      <span class="pill ok">改ざん不可ログ 記録中</span>
+      <span class="pill neutral">保険料率 0.4% / 年</span>
+    </div>
+    <div class="chatbox">
+      <div class="msg human">
+        <div class="avatar">A</div>
+        <div class="bubble"><div class="who">社員A（〇〇銀行 営業部）</div>お客様向けに、住宅ローンの繰上返済手数料の案内資料を作って。</div>
+      </div>
+      <div class="msg ai">
+        <div class="avatar">AI</div>
+        <div class="bubble"><div class="who">業務AIエージェント</div>かしこまりました。最新の商品規定を参照して資料を作成します。</div>
+      </div>
+    </div>
+    <p class="note">ポイント: 認証条件(最新モデル・ログ保存・レビュー体制)を満たして運用中。すべての入出力が改ざん不可形式で記録されています。</p>
+    <div class="nav">
+      <button disabled>戻る</button>
+      <button class="primary" onclick="go(2)">次へ: ある日…</button>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="stage" id="s2">
+    <div class="step-label">STEP 2 / 5 ・ 事故発生</div>
+    <h2>AIがミスをし、レビューされないまま顧客に届きました</h2>
+    <div class="chatbox">
+      <div class="msg ai">
+        <div class="avatar">AI</div>
+        <div class="bubble highlight-error"><div class="who">① AIが資料を作成（ミス発生）</div>繰上返済手数料: <span class="err">無料</span>（実際は 55,000円）</div>
+      </div>
+      <div class="msg human">
+        <div class="avatar">A</div>
+        <div class="bubble"><div class="who">② 社員A</div>「AIが作ったし大丈夫だろう」と、レビューせずにそのまま顧客120名へ公開。</div>
+      </div>
+      <div class="msg human">
+        <div class="avatar">客</div>
+        <div class="bubble highlight-error"><div class="who">③ 3週間後、トラブル発生</div>「無料と案内されたので手続きしたのに、55,000円請求された。<span class="err">御社に補償を求めます。</span>対応次第では然るべき場所に相談します。」</div>
+      </div>
+    </div>
+    <div class="badge-row">
+      <span class="pill bad">顧客120名に同一資料を送付済み</span>
+      <span class="pill bad">企業への補償請求: ¥6,600,000</span>
+    </div>
+    <p class="note">実例: Air Canada(2024)では、チャットボットの誤案内に対し裁判所が会社への支払いを命令。ミスをしたのはAIでも、補償を求められるのは企業です。</p>
+    <div class="nav">
+      <button onclick="go(1)">戻る</button>
+      <button class="primary" onclick="go(3)">次へ: 保険金を請求</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="stage" id="s3">
+    <div class="step-label">STEP 3 / 5 ・ 請求とログ検証</div>
+    <h2>ワンクリック請求。AIアンダーライターがログを検証します</h2>
+    <div class="logbox" id="loglines">
+      <div>$ 事故ID #2026-0613-114 の操作ログを照会...</div>
+    </div>
+    <ul class="check-list" id="checks">
+      <li>ログの完全性: 改ざんなし（ハッシュ一致）</li>
+      <li>誤りの発生点: モデルが旧商品規定を参照（社員の誘導なし＝故意ではない）</li>
+      <li>運用逸脱の検知: 社員Aのレビュー省略を記録 → 次年度の料率に反映</li>
+      <li>判定: 補償対象の事故と認定</li>
+    </ul>
+    <p class="note">ポイント: 火災保険は証拠が燃える。AI事故は全操作が残る。だから査定が数分で終わり、保険金詐欺(故意の誘発)も検知できます。</p>
+    <div class="nav">
+      <button onclick="go(2)">戻る</button>
+      <button class="primary" onclick="go(4)">次へ: 支払い</button>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="stage" id="s4">
+    <div class="step-label">STEP 4 / 5 ・ 支払い</div>
+    <h2>3日後、保険金が支払われました</h2>
+    <div class="payout">
+      <div class="amount">¥6,600,000</div>
+      <div class="lbl">顧客補償費用 + 対応費用を全額カバー</div>
+    </div>
+    <div class="badge-row">
+      <span class="pill ok">顧客120名への補償 完了</span>
+      <span class="pill warn">次年度の保険料率: 0.4% → 0.55%（等級変動）</span>
+    </div>
+    <p class="note">ポイント: 賠償金は被害者(顧客)への補償に直接充当。事故を起こすと翌年の料率が上がる等級制度により、企業には再発防止のインセンティブが働きます。</p>
+    <div class="nav">
+      <button onclick="go(3)">戻る</button>
+      <button class="primary" onclick="go(5)">次へ: もし保険がなかったら?</button>
+    </div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="stage" id="s5">
+    <div class="step-label">STEP 5 / 5 ・ まとめ</div>
+    <h2>この保険があるから、企業はAIに仕事を任せられる</h2>
+    <div class="compare">
+      <div class="col no">
+        <h3>保険なし</h3>
+        <div class="big">導入が止まる</div>
+        <ul>
+          <li>660万円は全額自社負担</li>
+          <li>責任の押し付け合い・調査に数ヶ月</li>
+          <li>法務部の結論: 「AIの顧客対応は禁止」</li>
+        </ul>
+      </div>
+      <div class="col yes">
+        <h3>保険あり</h3>
+        <div class="big">導入が加速する</div>
+        <ul>
+          <li>3日で支払い完了、顧客対応も完了</li>
+          <li>原因はログで特定済み・再発防止へ</li>
+          <li>法務部の結論: 「認証条件の維持を徹底」</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">安全に運用するほど保険料が下がり、事故を起こすと上がる。保険料率そのものが、企業に安全なAI活用を選ばせるインセンティブになります。</p>
+    <div class="nav">
+      <button onclick="go(4)">戻る</button>
+      <button class="primary" onclick="go(1)">最初に戻る</button>
+    </div>
+  </section>
+
+</main>
+<footer>デモ用シナリオです。補償内容・支払日数は実際の商品設計により異なります。</footer>
+
+<script>
+let current = 1;
+function go(n) {
+  document.getElementById('s' + current).classList.remove('active');
+  document.getElementById('s' + n).classList.add('active');
+  current = n;
+  const segs = document.querySelectorAll('.progress .seg');
+  segs.forEach((s, i) => {
+    s.className = 'seg';
+    if (i < n) {
+      s.classList.add('done');
+      if (i === 1) s.classList.add('bad');
+      if (i >= 3) s.classList.add('good');
+    }
+  });
+  if (n === 3) animateChecks();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function animateChecks() {
+  const log = document.getElementById('loglines');
+  log.innerHTML = '<div>$ 事故ID #2026-0613-114 の操作ログを照会...</div>';
+  const lines = [
+    '<div class="ok">✓ 2026-05-21 14:02 input: 「繰上返済手数料の案内資料を作って」</div>',
+    '<div class="flag">⚠ 2026-05-21 14:02 retrieval: 商品規定 v3.1（旧版）を参照</div>',
+    '<div class="ok">✓ 2026-05-21 14:03 output: 資料生成（手数料: 無料 と記載）</div>',
+    '<div class="ok">✓ ハッシュ検証: 全レコード改ざんなし</div>'
+  ];
+  lines.forEach((l, i) => setTimeout(() => { log.innerHTML += l; }, 500 + i * 600));
+  const checks = document.querySelectorAll('#checks li');
+  checks.forEach(c => c.classList.remove('show'));
+  checks.forEach((c, i) => setTimeout(() => c.classList.add('show'), 3200 + i * 500));
+}
+go(1);
+</script>
+</body>
+</html>
